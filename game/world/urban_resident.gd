@@ -41,6 +41,10 @@ var _animation: AnimationPlayer
 var _visual: Node3D
 var _player_probe: CapsuleShape3D
 var _phase_index: int = 0
+# One stop ahead: read-only previews never consume randomness or reconsider a vow.
+var _planned_phase_index: int = 1
+var _plan_ready: bool = false
+var _schedule_rng := RandomNumberGenerator.new()
 var _node: String = "bench"
 var _remaining: float = 25.0
 var _edge_from: String = ""
@@ -96,6 +100,7 @@ func _ready() -> void:
 		for clip in [&"Idle", &"Walking_A", &"Interact", &"Cheer"]:
 			if _animation.has_animation(clip):
 				_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if clip == &"Cheer" else Animation.LOOP_LINEAR
+	_schedule_rng.randomize()
 	reset_routine()
 
 
@@ -104,6 +109,9 @@ func reset_routine() -> void:
 	global_position = POINTS["bench"]
 	velocity = Vector3.ZERO
 	_phase_index = 0
+	_planned_phase_index = 1
+	_plan_ready = false
+	_view = {}
 	_node = "bench"
 	_remaining = float(DWELL["bench"])
 	_clear_edge()
@@ -142,12 +150,21 @@ func advance(delta: float, view: Dictionary, enabled: bool) -> void:
 			_play(&"Idle")
 			return
 		_at_destination = true
+		if not _plan_ready:
+			# Reset has no layout argument. Bootstrap from the first valid tick,
+			# without a draw; no stale pre-load toolbox/door state is consulted.
+			_planned_phase_index = _choose_following_phase(_phase(), "", false)
+			_plan_ready = true
 		_remaining = maxf(0.0, _remaining - minf(delta, MAX_STEP))
 		if _remaining > 0.0:
 			_work_or_rest()
 			return
 		_at_destination = false
+		var completed: String = _phase()
 		_phase_index = _next_phase_index()
+		# Only a completed dwell samples the next arrangement. It is committed
+		# before walking and will be advertised throughout the following dwell.
+		_planned_phase_index = _choose_following_phase(_phase(), completed, true)
 	if _edge_to.is_empty():
 		var route := _route(_node, _phase())
 		if route.size() < 2:
@@ -410,19 +427,35 @@ func _work_or_rest() -> void:
 
 
 func _next_phase_index() -> int:
-	# Select only when departing a completed dwell. Status and close-door
-	# prediction use this same preview; an already selected phase stays fixed.
-	var yard_box: bool = typeof(_view.get("toolbox_anchor")) == TYPE_STRING and _view["toolbox_anchor"] == "yard"
-	match _phase():
-		"bench":
-			return 2 if yard_box else 1
-		"shelf":
-			return 2
-		"yard":
-			return 3
-		"terrace":
-			return 2 if yard_box else 0
-	return 0
+	# Shared immutable answer for dialogue, departure and close-door prediction.
+	return _planned_phase_index
+
+
+func _choose_following_phase(origin: String, previous: String, draw: bool) -> int:
+	var candidates: Array[String] = []
+	for phase in PHASES:
+		if phase != origin and _route(origin, phase).size() >= 2:
+			candidates.append(phase)
+	# Each connected component has at least two activity sites (bench/shelf or
+	# yard/terrace), even with both doors closed. No new navigation is invented.
+	var anchor: Variant = _view.get("toolbox_anchor")
+	if typeof(anchor) == TYPE_STRING:
+		# Preserve the original outside-box intention from bench and terrace.
+		if anchor == "yard" and origin in ["bench", "terrace"] and candidates.has("yard"):
+			return PHASES.find("yard")
+		# After the view from the terrace, usable indoor tools give a reason to
+		# return. A dark bench remains a valid rest stop, never a working site.
+		if anchor == "bench" and origin == "terrace" and typeof(_view.get("lamp_on")) == TYPE_BOOL and _view["lamp_on"] and candidates.has("bench"):
+			return PHASES.find("bench")
+	if candidates.size() > 1:
+		candidates.erase(previous)
+	# Stable bootstrap: preserve shelf-first unless the yard-box rule applies.
+	# The defensive fallback is different from origin; the graph guarantees
+	# this branch is unused with the authored topology.
+	if candidates.is_empty():
+		return 1 if origin == "bench" else 0
+	var choice: int = _schedule_rng.randi_range(0, candidates.size() - 1) if draw and candidates.size() > 1 else 0
+	return PHASES.find(candidates[choice])
 
 
 func _phase() -> String:

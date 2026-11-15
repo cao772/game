@@ -1,3 +1,7 @@
+## 028 — 2026-11-15
+
+The workshop resident commits to the announced next stop, then samples a subsequent activity when a dwell completes. Connectivity, toolbox placement and the work light influence new arrangements. Pauses, dialogue, previews and obstructions preserve the committed destination. Original Chinese signs identify three existing venues and wash stations. Seven losslessly repacked assets reduce source size by 292,225 bytes with decoded image data and model contents preserved. Validation is offline; Godot import, rendering and gameplay remain NOT_RUN.
+
 ## 027 — 2026-11-14
 
 An interactive regional atlas adds four illustrated terrain sheets, live player orientation and crate locations, discovered landmarks and an optional walking destination. Map browsing freezes exploration and keeps the original save format.
