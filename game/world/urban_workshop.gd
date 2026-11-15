@@ -3,6 +3,7 @@ extends Node3D
 ## positions; the street owns state, input, carried visuals and close permission.
 
 const WorkRules = preload("res://runtime/urban_work_rules.gd")
+const ClampProps = preload("res://world/urban_clamp_props.gd")
 const ANCHORS := {
 	"bench": Vector3(18, 0.9, 10),
 	"shelf": Vector3(22.5, 1.0, 24.7),
@@ -18,6 +19,8 @@ var _toolbox: Node3D
 var _toolbox_lid: Node3D
 var _toolbox_tools: Node3D
 var _activity_status: Dictionary = {}
+var _clamp_view: Dictionary = {}
+var _clamp_props: ClampProps
 var _lamp: OmniLight3D
 var _lamp_material: StandardMaterial3D
 var _view := {"front_open": false, "back_open": false, "lamp_on": false, "toolbox_anchor": "bench"}
@@ -44,6 +47,10 @@ func setup(materials: Dictionary, font: Font) -> void:
 	_build_furniture()
 	_build_lamp()
 	_build_toolbox()
+	_clamp_props = ClampProps.new()
+	_geometry.add_child(_clamp_props)
+	_clamp_props.setup(materials, font)
+	_clamp_props.present(_clamp_view)
 	if font != null:
 		var sign := Label3D.new()
 		sign.text = "维修工坊"
@@ -93,11 +100,20 @@ func present_activity(status: Dictionary) -> void:
 	_apply_activity()
 
 
+func present_clamp(snapshot: Dictionary) -> void:
+	_clamp_view = snapshot.duplicate(true)
+	if is_instance_valid(_clamp_props):
+		_clamp_props.present(_clamp_view)
+	_apply_activity()
+
+
 func _apply_activity() -> void:
 	if not is_instance_valid(_toolbox) or not is_instance_valid(_toolbox_lid) or not is_instance_valid(_toolbox_tools):
 		return
 	var site: String = WorkRules.work_site(_activity_status, _view)
 	var opened: bool = _toolbox.visible and not site.is_empty() and site == str(_view["toolbox_anchor"])
+	if _clamp_view.get("active_site") == site and _clamp_view.get("phase") in ["observing", "complete"]:
+		opened = false
 	# Display only: no collider, tween, gameplay clock or saved state is added.
 	_toolbox_lid.rotation.x = deg_to_rad(105.0) if opened else 0.0
 	_toolbox_tools.visible = opened

@@ -174,6 +174,7 @@ func _physics_process(delta: float) -> void:
 	var enabled: bool = _walker != null and _walker.interaction_allowed()
 	if is_instance_valid(_resident):
 		_resident.advance(delta, _urban.view(), enabled)
+		_workshop.present_clamp(_resident.clamp_snapshot())
 		_workshop.present_activity(_resident.status() if enabled else {})
 	if is_instance_valid(_reading_visitor):
 		_reading_visitor.advance(delta, _reading_view(), enabled)
@@ -468,13 +469,13 @@ func _build_ui() -> void:
 	column.add_child(_action)
 	_load_confirm = ConfirmationDialog.new()
 	_load_confirm.title = "恢复现代街区"
-	_load_confirm.dialog_text = "恢复最近保存的工坊门、工作灯与工具箱位置，并回到街上起点？成功恢复后，当前未保存改动会被替换，工坊住户从工作台重新安排去处；书盘回阅览台，阅览灯和书页回到初始状态；来客重新来访；公共盆回水槽，水、菜、龙头和滴水复位。图样、建设和街坊旧料各自保存。"
+	_load_confirm.dialog_text = "恢复最近保存的工坊门、工作灯与工具箱位置，并回到街上起点？成功恢复后，当前未保存改动会被替换，工坊住户从工作台重新安排去处，两台试夹痕迹清除；书盘回阅览台，阅览灯和书页回到初始状态；来客重新来访；公共盆回水槽，水、菜、龙头和滴水复位。图样、建设和街坊旧料各自保存。"
 	_load_confirm.confirmed.connect(_restore_latest.bind(false))
 	_load_confirm.visibility_changed.connect(_update_modal_controls)
 	canvas.add_child(_load_confirm)
 	_leave_confirm = ConfirmationDialog.new()
 	_leave_confirm.title = "不保存返回"
-	_leave_confirm.dialog_text = "离开现代街区并放弃本次未保存的布置？原有存档保留；下次进入时，工坊住户重新安排去处，公共书盘回阅览台，公共盆回水槽且水菜复位，来客重新来访。图样与建设进度已单独保存。"
+	_leave_confirm.dialog_text = "离开现代街区并放弃本次未保存的布置？原有存档保留；下次进入时，工坊住户重新安排去处，两台试夹痕迹清除，公共书盘回阅览台，公共盆回水槽且水菜复位，来客重新来访。图样与建设进度已单独保存。"
 	_leave_confirm.confirmed.connect(_leave_without_save)
 	_leave_confirm.visibility_changed.connect(_update_modal_controls)
 	canvas.add_child(_leave_confirm)
@@ -567,7 +568,7 @@ func _save_urban() -> bool:
 	var saved: Dictionary = _store.write_record("urban_free", _urban.snapshot())
 	if saved.get("ok", false):
 		_dirty = false
-		_last_error = "已保存工坊门、工作灯和工具箱；住户行程、书盘、阅览灯、书页、来客与洗择棚状态只保留到离场或成功恢复。"
+		_last_error = "已保存工坊门、工作灯和工具箱；住户行程、试夹痕迹、书盘、阅览灯、书页、来客与洗择棚状态只保留到离场或成功恢复。"
 	else:
 		_last_error = "保存失败：%s。当前布置仍保留，可整理旧档后重试。" % saved.get("code", "UNKNOWN")
 	return saved.get("ok", false)
@@ -619,6 +620,7 @@ func _apply_urban_view() -> void:
 	# clearing an in-flight route. Use this same layout for the visible box.
 	_resident.refresh_work_view(view)
 	_workshop.apply_view(view)
+	_workshop.present_clamp(_resident.clamp_snapshot())
 	_workshop.present_activity(_resident.status() if _walker.interaction_allowed() else {})
 	_sync_held()
 	_held.visible = view["toolbox_anchor"] == "carried"
@@ -779,7 +781,7 @@ func _interact(delta: float) -> void:
 		return
 	elif id == "workshop_resident":
 		_walker.release_pointer()
-		if not _resident_panel.open_resident(_resident.status(), view):
+		if not _resident_panel.open_resident(_resident.status(), view, _resident.clamp_snapshot()):
 			_last_error = "暂时无法交谈，可以继续探索。"
 		_update_modal_controls()
 		return

@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const MODEL: PackedScene = preload("res://art/resident_merchant/merchant.glb")
 const WorkRules = preload("res://runtime/urban_work_rules.gd")
+const ClampTrial = preload("res://runtime/urban_clamp_trial.gd")
 const SPEED: float = 1.05
 const ARRIVAL: float = 0.025
 const LEVEL_TOLERANCE: float = 0.08
@@ -59,6 +60,9 @@ var _blocked: String = ""
 var _at_destination: bool = false
 var _activity: String = "在工作台前歇一会儿"
 var _view: Dictionary = {}
+var _clamp := ClampTrial.new()
+var _dwell_started: bool = false
+var _initial_trial_delay: float = 12.0
 
 
 func _ready() -> void:
@@ -105,6 +109,9 @@ func _ready() -> void:
 
 
 func reset_routine() -> void:
+	_clamp.reset_visit()
+	_dwell_started = false
+	_initial_trial_delay = 12.0
 	# The only explicit relocation; normal routing never assigns a world position.
 	global_position = POINTS["bench"]
 	velocity = Vector3.ZERO
@@ -155,10 +162,22 @@ func advance(delta: float, view: Dictionary, enabled: bool) -> void:
 			# without a draw; no stale pre-load toolbox/door state is consulted.
 			_planned_phase_index = _choose_following_phase(_phase(), "", false)
 			_plan_ready = true
+		if not _dwell_started:
+			_clamp.begin_dwell(_phase())
+			_dwell_started = true
+		# Only the remaining real dwell is available, including its final frame.
+		var dwell_budget: float = minf(_remaining, minf(delta, MAX_STEP))
+		# The first bench dwell leaves time to walk in. Preparation consumes the
+		# original dwell budget regardless of tools/light; pauses consume neither.
+		var preparation: float = minf(_initial_trial_delay, dwell_budget)
+		_initial_trial_delay -= preparation
+		_clamp.advance(dwell_budget - preparation, status(), _view)
 		_remaining = maxf(0.0, _remaining - minf(delta, MAX_STEP))
 		if _remaining > 0.0:
 			_work_or_rest()
 			return
+		_clamp.end_dwell()
+		_dwell_started = false
 		_at_destination = false
 		var completed: String = _phase()
 		_phase_index = _next_phase_index()
@@ -207,6 +226,7 @@ func refresh_work_view(view: Dictionary) -> void:
 	# Input can change the box/lamp after advance() in the same physics frame.
 	# Refresh presentation only: no timer, path selection, movement or query.
 	_view = view.duplicate()
+	_clamp.refresh_layout(_view)
 	if not _enabled or _conversing or _moving or not _blocked.is_empty() or not _at_destination:
 		return
 	if _edge_to.is_empty() and _node == _phase():
@@ -230,6 +250,10 @@ func status() -> Dictionary:
 		goal = PHASES[_next_phase_index()]
 	return {"id": "workshop_resident", "activity": _activity, "goal": goal,
 		"moving": _moving, "blocked": _blocked, "phase": _phase()}
+
+
+func clamp_snapshot() -> Dictionary:
+	return _clamp.snapshot()
 
 
 func interaction_target() -> Dictionary:
@@ -409,6 +433,13 @@ func _collision_kind(hit: KinematicCollision3D) -> String:
 
 
 func _work_or_rest() -> void:
+	var trial_activity: String = _clamp.activity(_view)
+	if not trial_activity.is_empty():
+		_activity = trial_activity
+		if is_instance_valid(_visual):
+			_visual.rotation.y = PI if _phase() == "bench" else 0.0
+		_play(&"Interact" if _clamp.is_tightening() else &"Idle", 0.12 if _clamp.is_tightening() else 0.0)
+		return
 	var site: String = WorkRules.work_site(status(), _view)
 	var working: bool = _phase() == "shelf" or not site.is_empty()
 	if _phase() == "bench":

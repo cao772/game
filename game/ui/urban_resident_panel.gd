@@ -25,6 +25,7 @@ const ROUTE_FIELDS := [
 var _copy: Dictionary = {}
 var _status: Dictionary = {}
 var _view: Dictionary = {}
+var _clamp: Dictionary = {}
 var _is_open := false
 var _talk_index := 0
 var _location_talk_indices: Dictionary = {}
@@ -112,16 +113,17 @@ func configure(data: Dictionary) -> Dictionary:
 	return {"ok": true, "code": "RESIDENT_LINES_READY"}
 
 
-func open_resident(status: Dictionary, view: Dictionary) -> bool:
+func open_resident(status: Dictionary, view: Dictionary, clamp: Dictionary = {}) -> bool:
 	if not is_inside_tree() or not is_node_ready() or _is_open or _copy.is_empty():
 		return false
 	if not _valid_status(status) or not _valid_view(view):
 		return false
 	_status = status.duplicate(true)
 	_view = view.duplicate(true)
+	_clamp = clamp.duplicate(true)
 	_name_label.text = _copy["display_name"]
 	_activity_label.text = "当前：" + str(_status["activity"])
-	if _resting_at("bench") and not _view["lamp_on"]:
+	if _trial_phase().is_empty() and _resting_at("bench") and not _view["lamp_on"]:
 		_activity_label.text = "当前：在工作台边歇一会儿，灯关着，暂不检修"
 	var greeting_key: String = _status["blocked"]
 	if greeting_key.is_empty():
@@ -146,6 +148,7 @@ func close_panel() -> void:
 	hide()
 	_status.clear()
 	_view.clear()
+	_clamp.clear()
 	closed.emit()
 
 
@@ -182,6 +185,19 @@ func _answer_route() -> void:
 func _answer_toolbox() -> void:
 	if not _is_open:
 		return
+	match _trial_phase():
+		"observing":
+			_show_reply("试片已经夹紧，箱子可以借走。我再看看它会不会滑动。" + ("灯关着，等亮了再继续看。" if _status["phase"] == "bench" and not _view["lamp_on"] else ""))
+			return
+		"tightening":
+			_show_reply("还在紧固，暂时要用这台上的工具。你现在借走也行，条件齐备后我重新拧紧。")
+			return
+		"waiting":
+			_show_reply("这次还没紧固好，等工具和照明齐备再试。到点我还是照原安排走。")
+			return
+		"complete":
+			_show_reply("这次试片夹得稳固，箱子可以借走。我歇一会儿就去下一处。")
+			return
 	var reply: String = _copy["toolbox_replies"][_view["toolbox_anchor"]]
 	if _resting_at("bench") and not _view["lamp_on"]:
 		reply += "\n\n" + str(_copy["lamp_replies"]["off"])
@@ -190,6 +206,9 @@ func _answer_toolbox() -> void:
 
 func _answer_small_talk() -> void:
 	if not _is_open:
+		return
+	if not _trial_phase().is_empty():
+		_show_reply(str(_status["activity"]) + "。到停留结束，我照刚才的安排去下一处。")
 		return
 	var working: String = WorkRules.work_site(_status, _view)
 	if not working.is_empty():
@@ -228,7 +247,25 @@ func _resting_at(phase: String) -> bool:
 
 func _answer_lamp() -> void:
 	if _is_open:
+		if _trial_phase() == "observing" and _status["phase"] == "bench":
+			_show_reply("得借灯光看清试片有没有滑动。关灯时我先停下观察，停留到点仍会照常离开。")
+			return
 		_show_reply(_copy["lamp_replies"]["on" if _view["lamp_on"] else "off"])
+
+
+func _trial_phase() -> String:
+	# Optional projection; the legacy six-field status/five-field view stay strict.
+	var site: String = str(_status.get("phase", ""))
+	if not ["bench", "yard"].has(site) or _clamp.get("active_site") != site or not _resting_at(site):
+		return ""
+	var phase: Variant = _clamp.get("phase")
+	if typeof(phase) != TYPE_STRING or not ["waiting", "tightening", "observing", "complete"].has(phase):
+		return ""
+	if phase == "waiting":
+		var stations: Variant = _clamp.get("stations")
+		if not stations is Dictionary or not stations.get(site) is Dictionary or stations[site].get("stage") != "unfastened":
+			return ""
+	return phase
 
 
 func _show_reply(text: String) -> void:
