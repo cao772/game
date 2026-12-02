@@ -12,6 +12,16 @@ export function stageFigure(model) {
   const root = new T.Group();
   root.add(group);
   const size = bounds.getSize(new T.Vector3());
+  let focus;
+  if(model.focus){
+    const {object,point,radius}=model.focus;
+    const target=root.worldToLocal(object.localToWorld(point.clone()));
+    const scale=object.getWorldScale(new T.Vector3());
+    focus={center:target,radius:radius*Math.max(scale.x,scale.y,scale.z)};
+  }else{
+    const large=Math.max(size.x,size.y,size.z);
+    focus={center:new T.Vector3(0,size.y*.55,0),radius:large*.37};
+  }
   const resources = new Set();
   model.root.traverse(part => {
     if (part.geometry) resources.add(part.geometry);
@@ -22,7 +32,7 @@ export function stageFigure(model) {
   });
   for (const res of resources) owners.set(res, (owners.get(res) || 0) + 1);
   let disposed = false;
-  return {root, size,
+  return {root, size, focus,
     animate(time, mode) { model.animate?.(time, mode); },
     dispose() {
       if (disposed) return;
