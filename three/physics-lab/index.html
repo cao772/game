@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>摇晃的甲板 · 刚体对比</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><svg viewBox="0 0 44 44" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 22 16-9 16 9-5 10H11zM14 17V8h16v9M22 13v18M3 36q4-4 9 0t10 0t10 0t9 0"/></svg>
+    <div><small>DECK &nbsp; / &nbsp; 01</small><h1>摇晃的甲板</h1></div></div>
+    <div class="spec">刚体耗时对比 <span>·</span> Three.js &nbsp; / &nbsp; WebAssembly</div>
+  </header>
+  <section class="stage">
+    <figure>
+      <canvas width="960" height="540" id="scene" aria-label="随浪起伏的货船，箱子沿甲板滑动和碰撞"></canvas>
+      <figcaption><span id="engine">等待装船</span><span id="load"></span></figcaption>
+    </figure>
+    <aside>
+      <div class="status"><i></i><span id="status" role="status">准备中</span><output id="progress"></output></div>
+      <div class="rule"><div id="bar"></div></div>
+      <div class="field" id="size-label">活动货箱 <span>个</span></div>
+      <div id="sizes" role="group" aria-labelledby="size-label"></div>
+      <label for="choice">参与对比的引擎</label>
+      <select id="choice"></select>
+      <div id="hint"></div>
+      <div class="readout" id="readout" hidden><span id="measure"></span><b id="delta"></b><span id="detail"></span></div>
+      <div class="actions"><button id="start" class="primary">跑这一档</button><button id="full">全量双轮</button><button id="stop" hidden>停止本次采样</button></div>
+    </aside>
+  </section>
+  <section class="results">
+    <div class="top"><div><small id="source">SAMPLES</small><h2>帧耗时 <em>ms</em></h2></div>
+    <div class="tools"><button id="archive" hidden>查看基准</button><button id="export" disabled>导出 JSON ↓</button></div></div>
+    <div class="ribbon"><div id="tabs" role="group" aria-label="按活动货箱数量筛选"></div><p id="summary">选一档货箱数量开始。数字越小，耗时越短。</p></div>
+    <div class="scroll"><table>
+      <thead><tr><th>活动箱</th><th>引擎</th><th>物理 P50</th><th>物理 P95</th><th>姿态 P95</th><th>绘制 P95</th><th>主线程 P95</th><th>帧间隔 P95</th><th>帧间隔 &gt; 20 ms</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p id="env"></p>
+    <p class="foot">主线程包含物理、姿态回读与绘制提交。帧间隔另计，超过 20 ms 一栏为慢帧数 / 总帧数。</p>
+    <details><summary>采样口径及限制</summary>
+      <p>每组使用同一批起点、质量、摩擦和重力变化。五个固定碰撞体围住 22 × 16 米甲板。箱子边长 0.56 米，全部关闭休眠。各引擎保留默认求解器，碰撞轨迹和接触数量可能分化。</p>
+      <p>每次动画帧回调推进一次 1/60 秒。先预热 90 帧，再采 180 帧。全量双轮会反转顺序复测，按同档同引擎合并原始帧。P50 是中位数，P95 表示 95% 的样本不超过这个数。</p>
+      <p>物理包含设置重力与刚体步进，姿态是回读位置和旋转，绘制包括组装矩阵与 Three.js 提交。主线程按以上整段另计，含等待工作线程的时间。帧间隔是相邻回调起点的实测时间，还受刷新节奏和系统调度影响。这些数字均不能代表 GPU 完成时间或整款游戏的帧率。</p>
+      <p>MT 两行使用同一个构建。0 和 3 是额外工作线程数的上限。标准版与 MT 版的编译选项不同。仅比较两行 MT 才能单独看线程上限的影响。请保持窗口可见，切到后台会中止本次采样。</p>
+      <p id="versions"></p>
+    </details>
+    <details><summary>开源许可</summary><pre>{{LICENSE}}</pre></details>
+  </section>
+</main>
+<script type="application/octet-stream" id="lib-st">{{ST}}</script>
+<script type="application/octet-stream" id="lib-rapier">{{RAPIER}}</script>
+<script type="application/json" id="saved">{{REPORT}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>
